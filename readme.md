@@ -27,6 +27,7 @@ A lightweight, borderless, transparent Windows 11 desktop widget that displays l
 - **Right-click**: Open the context menu to toggle:
   - **Use Windows Accent Color** (pulls your Windows 11 accent color and auto-adjusts text contrast)
   - **Text-Only Transparent (No Box)** (fully transparent floating text)
+  - **Opacity** (`100%`, `90%`, `80%`, `65%`, `50%`, `35%`, `20%`)
   - **Always on Top**
   - **Lock Position** (prevents accidental dragging once placed)
   - **Use Fahrenheit (°F)**

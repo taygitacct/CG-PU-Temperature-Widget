@@ -12,7 +12,6 @@ import logging
 import os
 import sys
 import threading
-import time
 import traceback
 import tkinter as tk
 from pathlib import Path
@@ -26,6 +25,18 @@ CONFIG_PATH = APP_DIR / "config.json"
 LOG_PATH = APP_DIR / "cgpu_temperature_widget.log"
 TRANSPARENT_KEY = "#010101"
 PILL_BG = "#14161A"
+
+OPACITY_LEVELS = (
+    ("100%", 1.00),
+    ("90%", 0.90),
+    ("80%", 0.80),
+    ("65%", 0.65),
+    ("50%", 0.50),
+    ("35%", 0.35),
+    ("20%", 0.20),
+)
+
+REFRESH_RATES = (1.0, 2.0, 5.0)
 
 DEFAULT_CONFIG = {
     "x": 40,
@@ -71,6 +82,22 @@ if sys.platform == "win32":
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
             pass
+
+
+def get_virtual_screen_bounds(root: tk.Tk) -> tuple[int, int, int, int]:
+    """Return (left, top, right, bottom) across all connected monitors."""
+    if sys.platform == "win32":
+        try:
+            user32 = ctypes.windll.user32
+            left = user32.GetSystemMetrics(76)    # SM_XVIRTUALSCREEN
+            top = user32.GetSystemMetrics(77)     # SM_YVIRTUALSCREEN
+            width = user32.GetSystemMetrics(78)   # SM_CXVIRTUALSCREEN
+            height = user32.GetSystemMetrics(79)  # SM_CYVIRTUALSCREEN
+            if width > 0 and height > 0:
+                return left, top, left + width, top + height
+        except Exception:
+            pass
+    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
 
 
 def get_windows_accent_color() -> str:
@@ -265,15 +292,16 @@ class CGPUTemperatureWidget:
         self.cfg = load_config()
         self._drag_start_x = 0
         self._drag_start_y = 0
-        self._running = True
+        self._stop_event = threading.Event()
+        self._after_id: str | None = None
         self._latest_cpu: float | None = None
         self._latest_gpu: float | None = None
         self._lock = threading.Lock()
         self._light_bg = False
+        self._menu_win: tk.Toplevel | None = None
 
         self._setup_window()
         self._build_ui()
-        self._build_menu()
         self._apply_style()
         self._bind_events()
 
@@ -292,10 +320,9 @@ class CGPUTemperatureWidget:
 
         x = int(self.cfg.get("x", 40))
         y = int(self.cfg.get("y", 40))
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        x = max(0, min(x, max(0, sw - 160)))
-        y = max(0, min(y, max(0, sh - 60)))
+        vleft, vtop, vright, vbottom = get_virtual_screen_bounds(self.root)
+        x = max(vleft, min(x, max(vleft, vright - 160)))
+        y = max(vtop, min(y, max(vtop, vbottom - 60)))
         self.root.geometry(f"+{x}+{y}")
 
     def _build_ui(self):
@@ -325,51 +352,117 @@ class CGPUTemperatureWidget:
         )
         self.gpu_val.grid(row=1, column=1, sticky="e", pady=(2, 0))
 
-    def _build_menu(self):
-        self.menu = tk.Menu(self.root, tearoff=0)
+    def _close_menu(self):
+        if self._menu_win is not None:
+            try:
+                self._menu_win.destroy()
+            except Exception:
+                pass
+            self._menu_win = None
+            try:
+                self.root.update()
+            except Exception:
+                pass
 
-        self.var_accent = tk.BooleanVar(value=bool(self.cfg.get("use_accent_color", True)))
-        self.var_transparent = tk.BooleanVar(value=bool(self.cfg["transparent_bg"]))
-        self.var_topmost = tk.BooleanVar(value=bool(self.cfg["topmost"]))
-        self.var_locked = tk.BooleanVar(value=bool(self.cfg["locked"]))
-        self.var_fahrenheit = tk.BooleanVar(value=bool(self.cfg["fahrenheit"]))
+    def _show_menu(self, x_root: int, y_root: int):
+        self._close_menu()
 
-        self.menu.add_checkbutton(
-            label="Use Windows Accent Color",
-            variable=self.var_accent,
-            command=self._toggle_accent,
-        )
-        self.menu.add_checkbutton(
-            label="Text-Only Transparent (No Box)",
-            variable=self.var_transparent,
-            command=self._toggle_transparent,
-        )
-        self.menu.add_checkbutton(
-            label="Always on Top",
-            variable=self.var_topmost,
-            command=self._toggle_topmost,
-        )
-        self.menu.add_checkbutton(
-            label="Lock Position",
-            variable=self.var_locked,
-            command=self._toggle_locked,
-        )
-        self.menu.add_checkbutton(
-            label="Use Fahrenheit (°F)",
-            variable=self.var_fahrenheit,
-            command=self._toggle_unit,
-        )
+        menu_bg = "#202227"
+        menu_fg = "#F1F3F4"
+        hover_bg = "#32363F"
+        sep_bg = "#383C46"
 
-        interval_menu = tk.Menu(self.menu, tearoff=0)
-        for sec in (1.0, 2.0, 5.0):
-            interval_menu.add_command(
-                label=f"{int(sec)}s",
-                command=lambda s=sec: self._set_interval(s),
+        win = tk.Toplevel(self.root)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.configure(bg=sep_bg, padx=1, pady=1)
+
+        frame = tk.Frame(win, bg=menu_bg, padx=4, pady=4)
+        frame.pack(fill="both", expand=True)
+
+        def add_item(text: str, cmd, checked: bool | None = None):
+            prefix = "✓  " if checked is True else "    "
+            lbl = tk.Label(
+                frame,
+                text=f"{prefix}{text}",
+                font=("Segoe UI", 9),
+                fg=menu_fg,
+                bg=menu_bg,
+                anchor="w",
+                padx=10,
+                pady=5,
+                cursor="hand2",
             )
-        self.menu.add_cascade(label="Refresh Rate", menu=interval_menu)
+            lbl.pack(fill="x")
+            lbl.bind("<Enter>", lambda _e: lbl.configure(bg=hover_bg))
+            lbl.bind("<Leave>", lambda _e: lbl.configure(bg=menu_bg))
+            lbl.bind("<Button-1>", lambda _e: cmd())
 
-        self.menu.add_separator()
-        self.menu.add_command(label="Exit", command=self.quit)
+        def add_sep():
+            tk.Frame(frame, bg=sep_bg, height=1).pack(fill="x", padx=6, pady=4)
+
+        def run_and_close(fn):
+            self._close_menu()
+            fn()
+
+        add_item(
+            "Use Windows Accent Color",
+            lambda: run_and_close(self._toggle_accent),
+            checked=bool(self.cfg.get("use_accent_color", True)),
+        )
+        add_item(
+            "Text-Only Transparent (No Box)",
+            lambda: run_and_close(self._toggle_transparent),
+            checked=bool(self.cfg.get("transparent_bg", False)),
+        )
+
+        cur_alpha = round(float(self.cfg.get("alpha", 0.80)), 2)
+        add_item(
+            f"Opacity: {int(cur_alpha * 100)}% (click to cycle)",
+            lambda: run_and_close(self._cycle_opacity),
+        )
+
+        add_item(
+            "Always on Top",
+            lambda: run_and_close(self._toggle_topmost),
+            checked=bool(self.cfg.get("topmost", True)),
+        )
+        add_item(
+            "Lock Position",
+            lambda: run_and_close(self._toggle_locked),
+            checked=bool(self.cfg.get("locked", False)),
+        )
+        add_item(
+            "Use Fahrenheit (°F)",
+            lambda: run_and_close(self._toggle_unit),
+            checked=bool(self.cfg.get("fahrenheit", False)),
+        )
+
+        cur_interval = float(self.cfg.get("interval_sec", 2.0))
+        add_item(
+            f"Refresh Rate: {int(cur_interval)}s (click to cycle)",
+            lambda: run_and_close(self._cycle_interval),
+        )
+
+        add_sep()
+        add_item("Exit", self.request_quit)
+
+        win.update_idletasks()
+        mw = win.winfo_reqwidth()
+        mh = win.winfo_reqheight()
+        vleft, vtop, vright, vbottom = get_virtual_screen_bounds(self.root)
+        px = max(vleft, min(x_root, max(vleft, vright - mw - 4)))
+        py = max(vtop, min(y_root, max(vtop, vbottom - mh - 4)))
+        win.geometry(f"+{px}+{py}")
+        win.deiconify()
+        win.lift()
+        win.focus_force()
+
+        win.bind("<FocusOut>", lambda _e: self._close_menu())
+        win.bind("<Escape>", lambda _e: self._close_menu())
+
+        self._menu_win = win
 
     def _apply_style(self):
         transparent = bool(self.cfg["transparent_bg"])
@@ -394,12 +487,12 @@ class CGPUTemperatureWidget:
         self.cpu_label.configure(fg=label_fg)
         self.gpu_label.configure(fg=label_fg)
 
+        alpha = max(0.20, min(1.0, float(self.cfg.get("alpha", 0.80))))
         if transparent:
             self.root.attributes("-transparentcolor", TRANSPARENT_KEY)
-            self.root.attributes("-alpha", 1.0)
         else:
             self.root.attributes("-transparentcolor", "")
-            self.root.attributes("-alpha", float(self.cfg.get("alpha", 0.80)))
+        self.root.attributes("-alpha", alpha)
 
     def _bind_events(self):
         widgets = (self.root, self.container, self.cpu_label, self.cpu_val, self.gpu_label, self.gpu_val)
@@ -410,6 +503,7 @@ class CGPUTemperatureWidget:
             w.bind("<Button-3>", self._on_right_click)
 
     def _on_drag_start(self, event):
+        self._close_menu()
         if self.cfg.get("locked"):
             return
         self._drag_start_x = event.x_root - self.root.winfo_x()
@@ -430,54 +524,69 @@ class CGPUTemperatureWidget:
         save_config(self.cfg)
 
     def _on_right_click(self, event):
-        try:
-            self.menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            self.menu.grab_release()
+        self._show_menu(event.x_root, event.y_root)
 
     def _toggle_accent(self):
-        self.cfg["use_accent_color"] = bool(self.var_accent.get())
+        self.cfg["use_accent_color"] = not bool(self.cfg.get("use_accent_color", True))
         if self.cfg["use_accent_color"] and self.cfg["transparent_bg"]:
             self.cfg["transparent_bg"] = False
-            self.var_transparent.set(False)
         self._apply_style()
         self._update_labels()
         save_config(self.cfg)
 
     def _toggle_transparent(self):
-        self.cfg["transparent_bg"] = bool(self.var_transparent.get())
+        self.cfg["transparent_bg"] = not bool(self.cfg.get("transparent_bg", False))
         self._apply_style()
         self._update_labels()
         save_config(self.cfg)
 
+    def _cycle_opacity(self):
+        cur = round(float(self.cfg.get("alpha", 0.80)), 2)
+        values = [v for _, v in OPACITY_LEVELS]
+        if cur in values:
+            nxt = values[(values.index(cur) + 1) % len(values)]
+        else:
+            nxt = values[0]
+        self.cfg["alpha"] = nxt
+        self._apply_style()
+        save_config(self.cfg)
+
     def _toggle_topmost(self):
-        self.cfg["topmost"] = bool(self.var_topmost.get())
+        self.cfg["topmost"] = not bool(self.cfg.get("topmost", True))
         self.root.attributes("-topmost", self.cfg["topmost"])
         save_config(self.cfg)
 
     def _toggle_locked(self):
-        self.cfg["locked"] = bool(self.var_locked.get())
+        self.cfg["locked"] = not bool(self.cfg.get("locked", False))
         save_config(self.cfg)
 
     def _toggle_unit(self):
-        self.cfg["fahrenheit"] = bool(self.var_fahrenheit.get())
+        self.cfg["fahrenheit"] = not bool(self.cfg.get("fahrenheit", False))
         save_config(self.cfg)
         self._update_labels()
 
-    def _set_interval(self, sec: float):
-        self.cfg["interval_sec"] = sec
+    def _cycle_interval(self):
+        cur = float(self.cfg.get("interval_sec", 2.0))
+        if cur in REFRESH_RATES:
+            nxt = REFRESH_RATES[(REFRESH_RATES.index(cur) + 1) % len(REFRESH_RATES)]
+        else:
+            nxt = REFRESH_RATES[0]
+        self.cfg["interval_sec"] = nxt
         save_config(self.cfg)
 
     def _poll_loop(self):
-        while self._running:
+        while not self._stop_event.is_set():
             try:
                 cpu, gpu = self.reader.read_temps()
                 with self._lock:
                     self._latest_cpu = cpu
                     self._latest_gpu = gpu
             except Exception:
+                if self._stop_event.is_set():
+                    break
                 logging.exception("Error reading sensors")
-            time.sleep(max(0.5, float(self.cfg.get("interval_sec", 2.0))))
+            interval = max(0.5, float(self.cfg.get("interval_sec", 2.0)))
+            self._stop_event.wait(interval)
 
     def _temp_color(self, celsius: float | None) -> str:
         if self._light_bg:
@@ -514,18 +623,53 @@ class CGPUTemperatureWidget:
         self.gpu_val.configure(text=self._format_temp(gpu), fg=self._temp_color(gpu))
 
     def _refresh_ui(self):
-        if not self._running:
+        if self._stop_event.is_set():
             return
         self._update_labels()
-        self.root.after(500, self._refresh_ui)
+        self._after_id = self.root.after(500, self._refresh_ui)
+
+    def request_quit(self):
+        """Close the menu first, pause briefly, then close the widget cleanly."""
+        self._stop_event.set()
+        self._close_menu()
+        self.root.after(150, self.quit)
 
     def quit(self):
-        self._running = False
-        self.cfg["x"] = self.root.winfo_x()
-        self.cfg["y"] = self.root.winfo_y()
-        save_config(self.cfg)
-        self.reader.close()
-        self.root.destroy()
+        self._stop_event.set()
+        if self._after_id is not None:
+            try:
+                self.root.after_cancel(self._after_id)
+            except Exception:
+                pass
+            self._after_id = None
+
+        try:
+            self.cfg["x"] = self.root.winfo_x()
+            self.cfg["y"] = self.root.winfo_y()
+            save_config(self.cfg)
+        except Exception:
+            pass
+
+        if sys.platform == "win32":
+            try:
+                hwnd = self.root.winfo_id()
+                root_hwnd = ctypes.windll.user32.GetAncestor(hwnd, 2) or hwnd
+                ctypes.windll.user32.ShowWindow(root_hwnd, 0)  # SW_HIDE
+            except Exception:
+                pass
+
+        try:
+            self.root.withdraw()
+            self.root.destroy()
+            self.root.quit()
+        except Exception:
+            pass
+
+        closer = threading.Thread(target=self.reader.close, daemon=True)
+        closer.start()
+        closer.join(timeout=0.5)
+
+        os._exit(0)
 
 
 def main():
