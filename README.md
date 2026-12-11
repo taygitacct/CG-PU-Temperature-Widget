@@ -1,50 +1,29 @@
-# CG-PU Temperature Widget
+# CG-PU Temperature Widget v0.2.0
 
 **Author:** Gemini
 
-A lightweight, borderless, transparent Windows 11 desktop widget that displays live CPU and GPU temperatures using **PawnIO** via `HardwareMonitor` (`LibreHardwareMonitorLib`).
+A major update to the Windows 11 transparent-glass desktop monitor—expanding from CPU/GPU temperatures into a customizable, resizable hardware & UI responsiveness overlay.
 
-## Prerequisites
+## What's New in v0.2.0
 
-- **Windows 11** with **PawnIO** installed (`winget install namazso.PawnIO` if not already installed)
-- **Python 3.10+** (standard installer includes `tkinter`)
+### New Sensors & Telemetry
+- **Usage & Memory:** Added **CPU Usage %**, **GPU Usage %**, **RAM Usage %** (with GB used/total), and **VRAM Usage %** (with GB used/total).
+- **Power, Clocks & Cooling:** Added **CPU Package Wattage (W)**, **GPU Wattage (W)**, **CPU Clock (GHz)**, **GPU Clock (MHz)**, and **GPU Fan (%)**.
+- **CPU / System Responsiveness %:** Measures real-time Windows UI message-queue round-trip latency (`WM_NULL`) and DWM composition late/dropped frame deltas—dropping from `100%` as UI micro-lag increases.
+- **Min / Max / Avg Columns:** Live per-stat Min, Max, and Average tracking with a one-click **Reset** option.
+- **Per-Stat Toggles:** Individually show or hide any metric from the right-click menu.
 
-## Setup & Run
+### Visuals, Theming & Layout
+- **Theme & Color Studio:** Interactive **HSV Color Wheel**, brightness slider, and **`#RRGGBB` hex inputs** for background, border, labels, values, and warm/hot temperature colors, plus 4 one-click presets (*Frosted Glass*, *Windows Accent*, *Midnight Neon*, *Text-Only Glass*).
+- **Customizable Border:** Toggleable `1–3 px` border using your Windows 11 accent color or any custom hex color.
+- **Windows 11 Glass Polish:** Added DWM rounded corners, optional **Acrylic glass blur**, slim usage progress bars, and configurable Warm/Hot °C alert thresholds.
+- **Resizable & Auto-Fitting:** Drag the bottom-right `⋱` grip to scale the entire widget proportionally; the window also auto-grows and shrinks as you toggle stats or columns.
 
-1. Install the Python dependency:
-   ```powershell
-   pip install -r requirements.txt
-   ```
-2. Launch **CG-PU Temperature Widget** (no console window):
-   ```powershell
-   pythonw temp_widget.pyw
-   ```
-   The widget automatically requests administrator elevation (UAC) so PawnIO can read CPU MSR temperature sensors. Pass `--no-elevate` if you want to skip elevation.
+### Quality of Life
+- **Compact Mode:** Double-click the widget to collapse/expand between a minimal strip and the full table.
+- **System Tray Icon:** Bring the widget to front, toggle Compact Mode or **Click-Through (Ghost Mode)**, reset Min/Max/Avg, or exit cleanly.
+- **One-Click Auto-Start:** Toggle **Start with Windows (Task Scheduler)** directly from the right-click menu for silent elevated startup at sign-in.
 
-## Controls & Features
-
-- **Left-drag**: Move **CG-PU Temperature Widget** anywhere on screen (position and settings are saved automatically to `%APPDATA%\CG-PU Temperature Widget\config.json`).
-- **Right-click**: Open the context menu to toggle:
-  - **Use Windows Accent Color** (pulls your Windows 11 accent color and auto-adjusts text contrast)
-  - **Text-Only Transparent (No Box)** (fully transparent floating text)
-  - **Always on Top**
-  - **Lock Position** (prevents accidental dragging once placed)
-  - **Use Fahrenheit (°F)**
-  - **Refresh Rate** (`1s`, `2s`, `5s`)
-  - **Exit**
-
-## Optional: Build a Standalone `.exe`
-
-```powershell
-pip install pyinstaller
-pyinstaller --noconsole --onefile --uac-admin --name "CG-PU Temperature Widget" temp_widget.pyw
-```
-
-## Auto-Start on Login ("Place & Forget")
-
-Because PawnIO needs administrator rights for CPU temperatures, use **Task Scheduler** instead of the Startup folder so Windows does not prompt for UAC on every login:
-
-1. Open **Task Scheduler** → **Create Task...**
-2. Name it **CG-PU Temperature Widget** and check **Run with highest privileges**.
-3. Under **Triggers**, add **At log on**.
-4. Under **Actions**, set **Program/script** to `pythonw.exe` (or your built `CG-PU Temperature Widget.exe`) and **Add arguments** to the full path of `temp_widget.pyw` (e.g. `"C:\Tools\CG-PU Temperature Widget\temp_widget.pyw"`).
+## Requirements
+- Windows 11 with **PawnIO** installed (`winget install namazso.PawnIO`)
+- Python 3.10+ (`pip install -r requirements.txt`) if running from source, or run the compiled `.exe` directly.
