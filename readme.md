@@ -1,8 +1,8 @@
-# CG-PU Temperature Widget
+# CG-PU Temperature Widget (v0.2.0)
 
 **Author:** Gemini
 
-A lightweight, borderless, transparent Windows 11 desktop widget that displays live CPU and GPU temperatures using **PawnIO** via `HardwareMonitor` (`LibreHardwareMonitorLib`).
+A lightweight, borderless, transparent-glass Windows 11 desktop widget that monitors live CPU/GPU temperatures, usage, wattage, clocks, and Windows UI responsiveness using **PawnIO** via `HardwareMonitor` (`LibreHardwareMonitorLib`) and Win32 DWM telemetry.
 
 ## Prerequisites
 
@@ -17,35 +17,34 @@ A lightweight, borderless, transparent Windows 11 desktop widget that displays l
    ```
 2. Launch **CG-PU Temperature Widget** (no console window):
    ```powershell
-   pythonw temp_widget.pyw
+   pythonw cg-pu.temperature.widget.pyw
    ```
-   The widget automatically requests administrator elevation (UAC) so PawnIO can read CPU MSR temperature sensors. Pass `--no-elevate` if you want to skip elevation.
+   *(Or run `run-widget.cmd`.)*  
+   The widget automatically requests administrator elevation (UAC) so PawnIO can read CPU MSR sensors. Pass `--no-elevate` if you want to skip elevation.
 
 ## Controls & Features
 
-- **Left-drag**: Move **CG-PU Temperature Widget** anywhere on screen (position and settings are saved automatically to `%APPDATA%\CG-PU Temperature Widget\config.json`).
-- **Right-click**: Open the context menu to toggle:
-  - **Use Windows Accent Color** (pulls your Windows 11 accent color and auto-adjusts text contrast)
-  - **Text-Only Transparent (No Box)** (fully transparent floating text)
-  - **Opacity** (`100%`, `90%`, `80%`, `65%`, `50%`, `35%`, `20%`)
-  - **Always on Top**
-  - **Lock Position** (prevents accidental dragging once placed)
-  - **Use Fahrenheit (°F)**
-  - **Refresh Rate** (`1s`, `2s`, `5s`)
-  - **Exit**
+- **Left-drag**: Move the widget anywhere on screen (position, scale, theme, and stat toggles save automatically to `%APPDATA%\CG-PU Temperature Widget\config.json`).
+- **Resize (`⋱` bottom-right grip)**: Drag to proportionally scale text, spacing, and usage bars while keeping the layout crisp. The window also auto-grows and shrinks as you toggle stats or columns.
+- **Double-click**: Toggle **Compact Mode** (collapses to a minimal strip without Min/Max/Avg columns or bars).
+- **Right-click**: Open the context menu:
+  - **Theme & Colors (Wheel / Hex / Border)...**: Interactive HSV color wheel, brightness slider, `#RRGGBB` hex inputs, custom or Windows Accent border (`1–3 px`), Acrylic glass blur toggle, customizable Warm/Hot °C thresholds, and quick presets (*Frosted Glass*, *Windows Accent*, *Midnight Neon*, *Text-Only Glass*).
+  - **Use Windows Accent Background** / **Text-Only Transparent (No Box)** / **Opacity** (`100%` down to `20%`).
+  - **Show Min / Max / Avg Columns** & **Reset Min / Max / Avg Stats**.
+  - **Show Usage Bars** (thin progress bars under percentage stats).
+  - **Toggle Individual Stats**: CPU Temp, GPU Temp, CPU Usage %, GPU Usage %, RAM Usage (with GB used/total), CPU Resp % (Windows UI/DWM message & frame latency probe), CPU Power (W), GPU Power (W), VRAM Usage, CPU Clock (GHz), GPU Clock (MHz), and GPU Fan %.
+  - **Use Fahrenheit (°F)**, **Refresh Rate** (`0.5s`, `1s`, `2s`, `5s`), **Always on Top**, **Lock Position**, **Click-Through (Ghost Mode)**, **Start with Windows (Task Scheduler)**, and **Exit**.
+- **System Tray Icon**: Left-click to bring the widget to front (and disable Click-Through if active), or right-click to toggle Compact Mode, Click-Through, reset Min/Max/Avg, or exit.
 
 ## Optional: Build a Standalone `.exe`
 
+Run `build-exe.cmd` or:
+
 ```powershell
 pip install pyinstaller
-pyinstaller --noconsole --onefile --uac-admin --name "CG-PU Temperature Widget" temp_widget.pyw
+pyinstaller --noconsole --onefile --uac-admin --icon cg-pu-temp-widget.ico --name "CG-PU Temperature Widget" cg-pu.temperature.widget.pyw
 ```
 
-## Auto-Start on Login ("Place & Forget")
+## Auto-Start on Login
 
-Because PawnIO needs administrator rights for CPU temperatures, use **Task Scheduler** instead of the Startup folder so Windows does not prompt for UAC on every login:
-
-1. Open **Task Scheduler** → **Create Task...**
-2. Name it **CG-PU Temperature Widget** and check **Run with highest privileges**.
-3. Under **Triggers**, add **At log on**.
-4. Under **Actions**, set **Program/script** to `pythonw.exe` (or your built `CG-PU Temperature Widget.exe`) and **Add arguments** to the full path of `temp_widget.pyw` (e.g. `"C:\Tools\CG-PU Temperature Widget\temp_widget.pyw"`).
+Right-click the widget and enable **Start with Windows (Task Scheduler)**—it registers a highest-privilege `ONLOGON` task so Windows launches the widget silently without a UAC prompt at every sign-in.
