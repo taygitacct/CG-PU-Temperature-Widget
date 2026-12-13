@@ -1,29 +1,55 @@
-# CG-PU Temperature Widget v0.2.0
+# CG-PU Temperature Widget (v0.3.0)
 
 **Author:** Gemini
 
-A major update to the Windows 11 transparent-glass desktop monitor—expanding from CPU/GPU temperatures into a customizable, resizable hardware & UI responsiveness overlay.
+A lightweight, borderless, transparent-glass Windows 11 desktop monitor that tracks CPU/GPU temperatures, usage, clocks, wattage, storage/network throughput, and real-time DWM UI responsiveness using **PawnIO** via `HardwareMonitor` (`LibreHardwareMonitorLib`) and native Win32 APIs.
 
-## What's New in v0.2.0
+## Prerequisites
 
-### New Sensors & Telemetry
-- **Usage & Memory:** Added **CPU Usage %**, **GPU Usage %**, **RAM Usage %** (with GB used/total), and **VRAM Usage %** (with GB used/total).
-- **Power, Clocks & Cooling:** Added **CPU Package Wattage (W)**, **GPU Wattage (W)**, **CPU Clock (GHz)**, **GPU Clock (MHz)**, and **GPU Fan (%)**.
-- **CPU / System Responsiveness %:** Measures real-time Windows UI message-queue round-trip latency (`WM_NULL`) and DWM composition late/dropped frame deltas—dropping from `100%` as UI micro-lag increases.
-- **Min / Max / Avg Columns:** Live per-stat Min, Max, and Average tracking with a one-click **Reset** option.
-- **Per-Stat Toggles:** Individually show or hide any metric from the right-click menu.
+- **Windows 11** with **PawnIO** installed (`winget install namazso.PawnIO`)
+- **Python 3.10+** (standard installer includes `tkinter`)
 
-### Visuals, Theming & Layout
-- **Theme & Color Studio:** Interactive **HSV Color Wheel**, brightness slider, and **`#RRGGBB` hex inputs** for background, border, labels, values, and warm/hot temperature colors, plus 4 one-click presets (*Frosted Glass*, *Windows Accent*, *Midnight Neon*, *Text-Only Glass*).
-- **Customizable Border:** Toggleable `1–3 px` border using your Windows 11 accent color or any custom hex color.
-- **Windows 11 Glass Polish:** Added DWM rounded corners, optional **Acrylic glass blur**, slim usage progress bars, and configurable Warm/Hot °C alert thresholds.
-- **Resizable & Auto-Fitting:** Drag the bottom-right `⋱` grip to scale the entire widget proportionally; the window also auto-grows and shrinks as you toggle stats or columns.
+## Setup & Run
 
-### Quality of Life
-- **Compact Mode:** Double-click the widget to collapse/expand between a minimal strip and the full table.
-- **System Tray Icon:** Bring the widget to front, toggle Compact Mode or **Click-Through (Ghost Mode)**, reset Min/Max/Avg, or exit cleanly.
-- **One-Click Auto-Start:** Toggle **Start with Windows (Task Scheduler)** directly from the right-click menu for silent elevated startup at sign-in.
+1. Install the Python dependency:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+2. Launch **CG-PU Temperature Widget** (no console window):
+   ```powershell
+   pythonw cg-pu.temperature.widget.pyw
+   ```
+   *(Or run `run-widget.cmd`.)*  
+   The widget requests administrator elevation (UAC) automatically so PawnIO can read CPU MSR sensors. Pass `--no-elevate` if you want to skip elevation.
 
-## Requirements
-- Windows 11 with **PawnIO** installed (`winget install namazso.PawnIO`)
-- Python 3.10+ (`pip install -r requirements.txt`) if running from source, or run the compiled `.exe` directly.
+## Controls & Features
+
+- **Left-drag**: Move the widget anywhere on screen (position, scale, layout, theme, stat toggles, and order save atomically to `%APPDATA%\CG-PU Temperature Widget\config.json`).
+- **Resize (`⋱` bottom-right grip)**: Smoothly scale text, spacing, sparklines, and usage bars in place. The window also auto-grows and shrinks dynamically as you toggle sensors or as live values widen.
+- **Double-click**: Toggle **Compact Mode** (collapses to a minimal strip without Min/Max/Avg columns, bars, or footer).
+- **Hover Tooltip**: Hover any stat label to inspect the device model, Min/Max/Avg values, and peak timestamp.
+- **Right-click Menu** (streamlined):
+  - **Settings…** — opens the tabbed Settings Studio (*Sensors*, *Layout*, *Theme & Colors*, *Alerts & Behavior*)
+  - **Compact Mode**, **Opacity** cycle, **Lock Position**, **Click-Through (Ghost Mode)**
+  - **Reset Min / Max / Avg**, **Exit**
+- **System Tray Icon**: Left-click to bring the widget to front (and disable Click-Through if active), or right-click for Settings, Compact Mode, Click-Through, Reset Stats, or Exit.
+
+## Tabbed Settings Studio
+
+- **Sensors:** Grouped toggles across *Temperatures* (CPU, GPU, Hotspot, VRAM, Mobo, Drive), *Usage & Memory* (CPU, GPU, RAM GB/%, VRAM GB/%), *Clocks & Power* (CPU Avg/Peak GHz, GPU Core/VRAM MHz, CPU/GPU W, GPU/CPU Fans), *DWM & Latency* (UI Resp %, UI Delay ms, Late/Dropped Frames/s, Display Hz, Frame ms), and *Storage & Network* (Disk Read/Write MB/s, Net Down/Up). Includes *Default / Minimal / Select All* presets and **↑/↓ Display Order** controls. Only needed `OpenComputer` hardware domains are polled.
+- **Layout:** Choose **Auto (1–3 Columns)**, **1/2/3 Columns**, or **Horizontal Strip**; toggle *Min/Max/Avg*, *Usage Progress Bars*, *Inline Sparklines*, *System Footer* (Uptime, Power Plan, Battery), *°C/°F*, *UI Scale slider*, and value font (*Cascadia Mono*, *Consolas*, *Segoe UI*, *Courier New*).
+- **Theme & Colors:** Built-in presets (*Frosted Glass*, *Windows Accent*, *Midnight Neon*, *Text-Only Glass*), **HSV Color Wheel**, `#RRGGBB` hex inputs, Acrylic glass blur toggle, opacity slider, and customizable `1–3 px` border (Windows Accent or custom color).
+- **Alerts & Behavior:** Editable Warm/Hot °C and Low UI Resp % thresholds, optional **Overheat Toast Alert** (tray notification with 60s cooldown), polling interval (`0.5s`, `1s`, `2s`, `5s`), Always on Top, Lock Position, Click-Through, and **Start with Windows (Task Scheduler)**.
+
+## Notes & Troubleshooting
+
+- **GPU Hotspot (`--`) on RTX 50-series (Blackwell):** On startup, the widget logs all detected GPU temperature sensors to `%APPDATA%\CG-PU Temperature Widget\cgpu_temperature_widget.log` (`GPU temperature sensors on ...`). If no hotspot sensor appears there, your installed `HardwareMonitor` / `LibreHardwareMonitorLib` build predates Blackwell hotspot support—try `pip install --upgrade HardwareMonitor`.
+
+## Build a Standalone `.exe`
+
+Run `build-exe.cmd` or:
+
+```powershell
+pip install pyinstaller
+pyinstaller --noconsole --onefile --uac-admin --icon cg-pu-temp-widget.ico --add-data "cg-pu-temp-widget.ico;." --name "CG-PU Temperature Widget" cg-pu.temperature.widget.pyw
+```
